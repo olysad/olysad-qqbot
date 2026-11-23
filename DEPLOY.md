@@ -171,11 +171,24 @@ nohup ssh -i ./dsh_ecs -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 
 # 用完：pkill -f "6099:127.0.0.1:6099"
 # 别试把 6099 转发到公网端口：实测 <服务器IP>:16099 从外部一律超时（腾讯云安全组没放行）
 
-# 看门狗（每分钟检查，掉线自动重建容器；QQ 未登录时只记日志不告警）
+# 看门狗 v2（每分钟一次）：先分场景再下手，一个事件最多自动救一次
+#   ok / not_running / network → 重建容器
+#   kicked（KickedOffLine）    → 不动它，给 NapCat 自己快速登录 5 分钟，超时才告警
+#   wait_login（Login Error）  → 不重启、不告警，只记日志
+#   02:00–07:00 夜间静默，不自动抢救
 systemctl list-timers qqbot-watchdog.timer
 sudo journalctl -u qqbot-watchdog -n 30
 cat /opt/qqbot/alert.log
+cat /opt/qqbot/watchdog.state     # probe_fail / circuit_until / recovered_event 都在这里
 # 告警 webhook 配置在 /opt/qqbot/watchdog.env
+
+# 手动验证假在线探针（会真发一条私聊给机器人自己）
+sudo python3 -c "
+import importlib.util
+s=importlib.util.spec_from_file_location('wd','/opt/qqbot/watchdog.py')
+m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
+print(m.diagnose()); print(m.probe(force=True))"
+# 返回 ok 说明收发通道活着；failed 说明假在线
 ```
 
 ### 代码版本管理
@@ -235,6 +248,8 @@ git commit -am "说明改了什么" && git push
 - ~~**模型不知道当前时间，问几号会瞎编**~~ → 2026-11-23 08:01 每轮注入 `now_text()`。
 - ~~**`call()` 里 `ws.send` 抛异常时 `pending` 泄漏 future**~~ → 已用 try 包住 send。
 - ~~**没有 git / 版本管理**~~ → 2026-11-23 纳入 GitHub 私有仓库 `olysad-qqbot`，敏感文件由 `.gitignore` 隔离。
+- ~~**假在线发现不了**~~ → 2026-11-23 13:06 加「自发私聊探针」：每 10 分钟给机器人自己发一条私聊（真实协议活动），连接死掉时响应 `status=failed`，连续 3 次就重启容器。注意本地 OneBot 调用（`get_status`）不走腾讯服务器，**不能当保活用**，只有真实消息才算。
+- ~~**重启风暴**~~ → 2026-11-23 13:06 看门狗 v2：先分场景（被踢 / 等登录 / 断流 / 假在线各走各的），同一事件最多自动救一次，失败后 2 小时熔断，02:00–07:00 夜间静默。
 - ~~**换 LLBot 无头模式**~~ → 2026-11-23 12:44 试装，卡在 `auth.luckylillia.com` **新用户注册已关闭**，拿不到 auth_token，撤回并清理。容器、镜像、配置已全部删除；等它重开注册再试。
 - ~~**`run.sh` 把 `[account]` 当账号传给 QQ，导致密码回退一直报「账号或密码不正确」**~~ → 2026-11-23 11:00 修：`LOG()` 改走 stderr。之前一直以为是密码错了，其实是账号被日志污染。
 
