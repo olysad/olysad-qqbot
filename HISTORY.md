@@ -346,3 +346,10 @@ sudo cp /opt/qqbot/watchdog.py.bak-20261123-1305 /opt/qqbot/watchdog.py
 - 机器人**仍未登录**（13:39 掉线后没救回来），需人工 WebUI 登录
 - 看门狗 v2 已部署（含冷却修复），诊断正确：`kicked`
 - 探针本次实际发了两条（13:28:02、13:38:08），都成功
+
+### 2026-11-23 14:30 · 停用并归档
+
+- 用户决定停掉 QQ 机器人，服务器腾出来做别的用途。
+- 本地代码与文档已在 `79e1505` 提交，打标签 **`v1-final`** 并推送。
+- 服务器侧：停用 `qqbot`、`qqbot-watchdog.timer`、`napcat` 容器，并设为开机不自启；数据目录 `/opt/napcat`、`/opt/qqbot` 保留（不删），需要时能原样拉起来。
+- 复活的步骤见 DEPLOY「日常维护」；如果要彻底清掉，删 `/opt/napcat`、`/opt/qqbot` 和 Docker 里的 `napcat` 容器即可。
