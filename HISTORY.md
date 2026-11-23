@@ -222,3 +222,47 @@ v=$(read-account-conf ...)
 - 备份：`run.sh.bak-20261123-1100`（改前）、`watchdog.state.bak-20261123-1058`、`watchdog.py.bak-20261123-1108`
 - 11:08 顺手修掉告警文案重复：`check_napcat()` 的 reason 里已经有「需要人工登录验证」，`main()` 外层又拼了一遍，推出去的告警成了「…需要人工登录验证，需要人工登录验证」。改成含「人工」就只拼一次
 - 11:00 重建后 `qqbot` 那段时间一直报 `did not receive a valid HTTP response`，是同一次假在线期的正常表现，登录成功后自行恢复
+
+### 2026-11-23 12:32–13:00 · 假在线复活尝试、LLBot 试装与撤回、服务器瘦身
+
+**起因**：12:32 用户在群里连发「大肥鱼还在不在」「大肥鱼！！！」，机器人一声不吭。查下来 NapCat 进程、OneBot 端口、qqbot 的 WS 连接全都正常，但 11:47 之后 NapCat 再没收到过任何消息（连「正在输入」都没有）——又一次**假在线**，看门狗全程无告警（它只看容器在不在、登录态、WS 连接，这三样此刻都正常）。
+
+**试 LLBot（LuckyLilliaBot）**
+
+- 用户想换更稳的协议端。查证：LLBot v8 起有「纯协议无头模式」，Docker 不再依赖 QQ 客户端（`LuckylilliaDev/LuckyLilliaBot` v8.0.9 release）。
+- 拉 `linyuchen/pmhq` + `linyuchen/llbot`，自建 `llbot-net` 网络、`llbot-qq` 卷、`/opt/llbot/llbot_config/config_<QQ号>.json`（WebUI 3099，OneBot ws-server 3001，token 与现有一致）。
+- 停掉 NapCat（改名 `napcat-old-1123-1244`）后启动两容器，pmhq 健康接口正常，但 llbot 日志卡在：**「auth_token 未配置：请到 https://auth.luckylillia.com 获取 Auth Token」**。
+- 用户打开该站点，显示 **「新用户注册已关闭」**，只剩 GitHub / 微信登录。**没有已有账号就拿不到 token，这条路走不通。**
+
+- 停 `llbot` / `pmhq`，把 `napcat-old-1123-1244` 改回 `napcat` 并启动，12:45:17 快速登录失效 → 密码回退 → 卡短信验证码。
+- 用户通过 WebUI 完成密码登录后，container 日志 `12:56:08 密码回退登录成功`，qqbot 侧 `12:56:15 已连接 OneBot ws://127.0.0.1:3001`。
+- 用 `get_login_info` / `get_friend_list` / `get_group_list` 实测均 `ok 0`（好友 2、群 2），确认不是假在线。
+
+**手机怎么开 WebUI（这次绕了远路，记住这个）**
+
+- 一开始试图把 6099 用 socat 转发到公网 16099，结果外部访问 `<服务器IP>:16099` 一律 `ERR_CONNECTION_TIMED_OUT`，服务器本机 curl 也 000（疑似腾讯云安全组未放行），已停掉转发并清理 `napcat-webui-fwd` 服务。
+- 正确做法就是文档里那条：**在本机（手机 proot 环境）开 SSH 隧道**，手机浏览器访问 `127.0.0.1:6099`：
+
+```bash
+cd /root/workspace/qqbot
+nohup ssh -i ./dsh_ecs -N -o ExitOnForwardFailure=yes \
+  -o ServerAliveInterval=30 -L 127.0.0.1:6099:127.0.0.1:6099 \
+  ubuntu@<服务器IP> >/tmp/tunnel.log 2>&1 &
+```
+
+- WebUI token：`<WebUI-Token>`（`.env.local` / `/opt/napcat/config/webui.json`）。
+- WebUI 的密码登录页点「登录」后若弹「密码回退需要验证码，请在 WebUi 中继续完成验证」，点「确定」会进到 NapCat 管理界面，再在「快速登录 / 密码登录 / 扫码登录」里按需切换。
+
+**服务器瘦身（磁盘 17G → 11G，Docker 7.65G → 2.16G）**
+
+- 删容器：`llbot`、`pmhq`、`lagrange`（Exited 3 天，V2 空跑）、`napcat-old-1123-1244`
+- 删镜像：`linyuchen/llbot`、`linyuchen/pmhq`、`ghcr.io/lagrangedev/lagrange.milky:main`、`soulter/astrbot:latest`（2.85G，无任何容器 / 配置引用，疑为早前试用残留）
+- 删网络 / 卷：`llbot-net`、`llbot-qq`
+- 删目录：`/opt/llbot`、`/opt/lagrange`、`/opt/qqbot/__pycache__`
+- 备份只留最新一份：`bot.py.bak-20261123-080102`、`watchdog.py.bak-20261123-1108`、`run.sh.bak-20261123-1100`；删掉更早的 `.bak-*` 与 `.env.bak-*`、`watchdog.state.bak-*`
+- **保留**：`napcat` 容器与其数据 `/opt/napcat`（264M，删了要重登重配）、`/opt/qqbot` 全套代码与 `memory/`
+
+**结论**
+
+- LLBot 无头模式因注册关闭暂时不可用；等它重新开放注册再试。
+- 「假在线」老问题依旧：看门狗看不出。若要补，方向是让 qqbot 定期主动发一条 `get_status` / `get_recent_contact`，比对历史上报是否停滞，而不是只看连接。

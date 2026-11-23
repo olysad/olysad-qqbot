@@ -3,7 +3,7 @@
 > 目标：一个小号 QQ，由 AI 用人设自动回复私聊和群聊 @。
 > 实现与维护：**DeepSeek（AI）**，人设「江晓屿」；人负责需求、决策与验证。
 >
-> **当前状态：✅ 在线**（2026-11-23 11:06 核实，收发正常）。
+> **当前状态：✅ 在线**（2026-11-23 12:56 密码登录恢复，13:00 用 OneBot 接口实测收发通道正常）。
 > **先说结论：这条路线迟早还会掉线，每次掉线都要人工登录一次，绕不过去。** 原因见 [INCIDENTS.md](INCIDENTS.md)。
 
 ## 速查
@@ -163,9 +163,13 @@ sudo systemctl restart qqbot
 # 看 NapCat 登录状态
 sudo docker logs --tail 50 napcat | grep -iE "登录|login|二维码"
 
-# 手机看 WebUI（临时，用完就关）
-ssh -i /root/workspace/qqbot/dsh_ecs -N -L 127.0.0.1:6099:127.0.0.1:6099 ubuntu@<服务器IP>
-# 然后手机浏览器开 http://127.0.0.1:6099/webui
+# 手机看 WebUI：在本机（手机 proot）开隧道，隧道「建在手机这一端」，不是公网转发
+cd /root/workspace/qqbot
+nohup ssh -i ./dsh_ecs -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
+  -L 127.0.0.1:6099:127.0.0.1:6099 ubuntu@<服务器IP> >/tmp/tunnel.log 2>&1 &
+# 手机浏览器开 http://127.0.0.1:6099/webui/ ，token 见 .env.local 的 WEBUI_TOKEN
+# 用完：pkill -f "6099:127.0.0.1:6099"
+# 别试把 6099 转发到公网端口：实测 <服务器IP>:16099 从外部一律超时（腾讯云安全组没放行）
 
 # 看门狗（每分钟检查，掉线自动重建容器；QQ 未登录时只记日志不告警）
 systemctl list-timers qqbot-watchdog.timer
@@ -231,6 +235,7 @@ git commit -am "说明改了什么" && git push
 - ~~**模型不知道当前时间，问几号会瞎编**~~ → 2026-11-23 08:01 每轮注入 `now_text()`。
 - ~~**`call()` 里 `ws.send` 抛异常时 `pending` 泄漏 future**~~ → 已用 try 包住 send。
 - ~~**没有 git / 版本管理**~~ → 2026-11-23 纳入 GitHub 私有仓库 `olysad-qqbot`，敏感文件由 `.gitignore` 隔离。
+- ~~**换 LLBot 无头模式**~~ → 2026-11-23 12:44 试装，卡在 `auth.luckylillia.com` **新用户注册已关闭**，拿不到 auth_token，撤回并清理。容器、镜像、配置已全部删除；等它重开注册再试。
 - ~~**`run.sh` 把 `[account]` 当账号传给 QQ，导致密码回退一直报「账号或密码不正确」**~~ → 2026-11-23 11:00 修：`LOG()` 改走 stderr。之前一直以为是密码错了，其实是账号被日志污染。
 
 ---
