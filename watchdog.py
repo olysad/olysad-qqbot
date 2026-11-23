@@ -186,8 +186,28 @@ def send_alert(text):
         log(f"告警推送失败: {e!r}")
 
 
+def napcat_logs(minutes=3):
+    """minutes<=0 取全部日志。"""
+    since = "" if minutes <= 0 else f" --since {minutes}m"
+    return sh(f"docker logs{since} napcat 2>&1")
+
+
+def _started_after_login(logs):
+    """OneBot 服务是否在最近一次登录失败「之后」才起来的。
+
+    NapCat 掉登录时会每 2 分钟报一次 Login Error 并发新二维码，
+    人工登录成功后才会打 Server Started :::3001；只有后者晚于前者才算真登录上。
+    """
+    lines = logs.splitlines()
+    last_ok = max((i for i, l in enumerate(lines) if "Server Started :::3001" in l), default=-1)
+    last_err = max((i for i, l in enumerate(lines)
+                    if "Login Error" in l or "账号已离线" in l or "KickedOffLine" in l),
+                   default=-1)
+    return last_ok > last_err
+
+
 def check_napcat():
-    """返回 (healthy, reason)"""
+    """返回 (healthy, reason)。healthy 只表示「在线可收发」，不代表没毛病。"""
     if napcat_one("{{.Config.Entrypoint}}", "missing") == "missing":
         return False, "napcat 容器不存在"
     entrypoint = napcat_one("{{json .Config.Entrypoint}}")
@@ -201,11 +221,36 @@ def check_napcat():
     running = napcat_one("{{.State.Running}}")
     if running != "true":
         return False, "napcat 容器未运行"
-    logs = sh("docker logs --since 3m napcat 2>&1")
+    logs = napcat_logs()
+    # KickedOffLine / 账号已离线 = 确定掉线，走下面的重启流程。
     for kw in ("KickedOffLine", "账号已离线"):
         if kw in logs:
             return False, f"NapCat 掉登录（{kw}）"
+    # 容器在跑、没掉线，但 OneBot 没起来、日志在刷 Login Error = 密码回退也没过去，
+    # 只能等人工登录。这时候重启容器没用，告警一次让人去 WebUI 登就行。
+    if not _started_after_login(napcat_logs(0)):
+        return False, "NapCat 登录失败（Login Error 循环），需要人工登录验证"
     return True, ""
+
+
+def napcat_waiting_login():
+    """NapCat 是不是掉了、正等着人工登录。
+
+    这种情况 OneBot 的 3001 端口根本没在监听，qqbot 连不上是必然的，
+    不该算 qqbot 的毛病，更不该重启它、给它发告警——之前的误报都出在这。
+
+    判定：只看**最近一次** OneBot 有没有起来，再去翻它前面那句登录事件。
+      - 最近有 Server Started，且它后面没有掉线/登录失败 → 在线，False
+      - 最近是 Login Error / 掉线，中间没有成功起来的 Server Started → 等登录，True
+      - 日志里从来没有 Server Started（刚重建、还没登录过）→ 等登录，True
+    不看「最近 3 分钟」：安静在线时那个窗口是空的，会误判。
+    """
+    if napcat_one("{{.State.Running}}") != "true":
+        return True
+    logs = napcat_logs(0)  # 0 = 全部日志
+    if not logs.strip():
+        logs = napcat_logs()
+    return not _started_after_login(logs)
 
 
 def check_qqbot():
@@ -244,6 +289,13 @@ def main():
             log("重建冷却中，本次跳过")
 
     else:
+        if napcat_waiting_login():
+            # QQ 还没登上来，3001 没监听，qqbot 连不上是必然的。
+            # 这里重启 qqbot 没用，也不该告警吵人，只记一笔。
+            log("NapCat 还没登录上（等待人工登录），qqbot 暂不检查、不告警")
+            state["last_check"] = time.time()
+            save_state(state)
+            return
         ok, reason = check_qqbot()
         if not ok:
             log(f"qqbot 异常：{reason}")
