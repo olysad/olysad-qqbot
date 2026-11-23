@@ -2,7 +2,7 @@
 
 > 目标：一个小号 QQ，由 AI 用人设自动回复私聊和群聊 @。
 > **当前状态：✅ 在线（2026-11-23 08:05 核实）。** 已恢复登录、看门狗在跑、支持联网搜索与时间注入。
-> 初版 2026-11-22 晚；11-23 早补充掉线复盘、08:05 加联网搜索；随后整合全文、消除前后矛盾。
+> 初版 2026-11-22 晚；11-23 早补充掉线复盘、08:05 加联网搜索、08:20 纳入 git；随后整合全文、消除前后矛盾。
 
 ---
 
@@ -158,6 +158,22 @@ cat /opt/qqbot/alert.log
 # 告警 webhook 配置在 /opt/qqbot/watchdog.env
 ```
 
+### 代码版本管理
+
+2026-11-23 起，本机 `/root/workspace/qqbot` 是一个 git 仓库，远程为 GitHub 私有仓库 `git@github.com:olysad/olysad-qqbot.git`（分支 `main`）。
+
+仓库里放的是：`bot.py`、`watchdog.py`、`persona.txt`、`DEPLOY.md`、`README.md`、`.env.example`、`.gitignore`。
+
+- `.env`、`dsh_ecs`（私钥）、`memory/`、图片都在 `.gitignore` 里，不会进仓库
+- 仓库里的 `DEPLOY.md` 是脱敏版：IP、QQ 号、两个 token 都换成占位符；真实值只在服务器 `.env` 和本机完整版报告里
+- 服务器上改完代码，同步并提交：
+
+```bash
+cd /root/workspace/qqbot
+scp -i ../dsh_ecs ubuntu@<服务器IP>:/opt/qqbot/bot.py .
+git commit -am "说明改了什么" && git push
+```
+
 ---
 
 ## 六、已知问题
@@ -174,13 +190,13 @@ cat /opt/qqbot/alert.log
 8. **引用消息、合并转发没解析**，群里引用着问它，它看不到引用内容。
 9. **群名片昵称直接进 prompt**，可被用来做指令注入。
 10. **日志会记回复前 40 字**，私聊内容进 journald。
-11. **没有 git / 版本管理**，只有手动备份。
 
 ### 已修
 
 - ~~**没有健康检查**~~ → 2026-11-23 07:27 加 watchdog（每分钟查容器、`KickedOffLine` / `账号已离线`、服务状态、WS 连接）。**残留盲区**：只看日志关键词，`Login Error` 循环和「假在线」（连接在、消息不进）都发现不了；告警有 30 分钟冷却。
 - ~~**模型不知道当前时间，问几号会瞎编**~~ → 2026-11-23 08:01 每轮注入 `now_text()`。
 - ~~**`call()` 里 `ws.send` 抛异常时 `pending` 泄漏 future**~~ → 已用 try 包住 send。
+- ~~**没有 git / 版本管理**~~ → 2026-11-23 纳入 GitHub 私有仓库 `olysad-qqbot`，敏感文件由 `.gitignore` 隔离。
 
 ---
 
@@ -205,12 +221,12 @@ cat /opt/qqbot/alert.log
 1. ~~健康检查 + 掉线告警~~（watchdog + Server酱）
 2. ~~配 `NAPCAT_QUICK_PASSWORD`~~（`/opt/napcat/.quickpass`）；被风控要求短信验证时仍会失败，只能人工
 3. ~~联网 + 当前时间~~（`deepseek_web_search` + `now_text()`）；若嫌搜索贵，可改成只在关键词命中时挂 tool
+4. ~~代码纳入版本管理~~（GitHub 私有仓库 `olysad-qqbot`）
 
 待做（按收益排）：
 
-4. 补「长度截断 + 频率限制」——最省钱也最防炸
-5. 降低行为指纹：回复加随机延迟、模拟「正在输入」、设夜间休息时段，别秒回
-6. 把 `/opt/qqbot` 初始化成 git 仓库，别再靠记忆改
+5. 补「长度截断 + 频率限制」——最省钱也最防炸
+6. 降低行为指纹：回复加随机延迟、模拟「正在输入」、设夜间休息时段，别秒回
 7. 群里人多之后，按人拆记忆、加长期摘要
 8. 视情况加 `DEFAULT_CITY`，省掉每次反问城市
 9. 服务器 2026-12-22 到期，记得续费或提前迁移
@@ -373,3 +389,12 @@ NapCat 掉线时会内部重启 Worker，但重启命令**不带 `-q` 快速登�
   - 「在干嘛呢」→ 不触发搜索，2.9 秒，人格正常
 - 注意：服务器 IP 在香港，模型默认按香港搜；没配城市时它会先报香港再反问。要更准可后续加 `DEFAULT_CITY`
 - 回滚：`cp /opt/qqbot/bot.py.bak-20261123-080102 /opt/qqbot/bot.py && sudo systemctl restart qqbot`
+
+### 2026-11-23 08:20 · 纳入 GitHub 版本管理
+
+- 本机 `/root/workspace/qqbot` 建为 git 仓库，首次提交 `bot.py` / `watchdog.py` / `persona.txt` / `DEPLOY.md`
+- 远程：`git@github.com:olysad/olysad-qqbot.git`（私有），推送 `main`
+- 补 `README.md`、`.env.example`；`.gitignore` 排除 `.env`、`dsh_ecs`、`memory/`、图片
+- `DEPLOY.md` 脱敏：公网 IP、QQ 号、OneBot token、WebUI token 换成占位符；完整版留在本机工作区
+- 验证：远程 `main` 与本地一致，仓库内 `grep` 无敏感串残留
+- 注意：以后改服务器代码，先 `scp` 回 `/root/workspace/qqbot` 再提交；服务器上那份不会自动同步
