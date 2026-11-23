@@ -2,7 +2,7 @@
 
 > 目标：一个小号 QQ，由 AI 用人设自动回复私聊和群聊 @。
 > **当前状态：✅ 在线（2026-11-23 08:05 核实）。** 已恢复登录、看门狗在跑、支持联网搜索与时间注入。
-> 初版 2026-11-22 晚；11-23 早补充掉线复盘、08:05 加联网搜索、08:20 纳入 git；随后整合全文、消除前后矛盾。
+> 初版 2026-11-22 晚；11-23 早补充掉线复盘、08:05 加联网搜索、08:20 纳入 git、08:25 本地文件归位；期间整合过全文、消除前后矛盾。
 
 ---
 
@@ -35,7 +35,7 @@ DeepSeek API（deepseek-flash，支持图片输入 + 内置联网搜索）
 | 项 | 值 |
 | --- | --- |
 | 公网 IP | `<服务器IP>` |
-| 登录 | `ssh -i dsh_ecs ubuntu@<服务器IP>`（私钥文件在工作区，`chmod 600`） |
+| 登录 | `ssh -i /root/workspace/qqbot/dsh_ecs ubuntu@<服务器IP>`（私钥在 `qqbot/` 下，`chmod 600`，已 gitignore） |
 | 系统 | Ubuntu 24.04 LTS x86_64，2C / 2G / 40G，香港轻量 |
 | 已装 | Docker 29.10.0、Compose v5.8.0、python3-websockets |
 | swap | 2 GB `/swapfile`，已写入 fstab |
@@ -148,7 +148,7 @@ sudo systemctl restart qqbot
 sudo docker logs --tail 50 napcat | grep -iE "登录|login|二维码"
 
 # 手机看 WebUI（临时）
-ssh -i dsh_ecs -N -L 127.0.0.1:6099:127.0.0.1:6099 ubuntu@<服务器IP>
+ssh -i /root/workspace/qqbot/dsh_ecs -N -L 127.0.0.1:6099:127.0.0.1:6099 ubuntu@<服务器IP>
 # 然后手机浏览器开 http://127.0.0.1:6099/webui
 
 # 看门狗（每分钟检查，掉线自动重启）
@@ -160,19 +160,34 @@ cat /opt/qqbot/alert.log
 
 ### 代码版本管理
 
-2026-11-23 起，本机 `/root/workspace/qqbot` 是一个 git 仓库，远程为 GitHub 私有仓库 `git@github.com:olysad/olysad-qqbot.git`（分支 `main`）。
+2026-11-23 起，`/root/workspace/qqbot` 是机器人唯一的本地目录，也是 git 仓库；远程为 GitHub 私有仓库 `git@github.com:olysad/olysad-qqbot.git`（分支 `main`）。根目录不再散落机器人相关文件。
 
-仓库里放的是：`bot.py`、`watchdog.py`、`persona.txt`、`DEPLOY.md`、`README.md`、`.env.example`、`.gitignore`。
+```text
+qqbot/
+├── bot.py            业务层
+├── watchdog.py       看门狗
+├── persona.txt       人设
+├── DEPLOY.md         部署报告（脱敏版，进仓库）
+├── README.md / .env.example / .gitignore
+├── publish.sh        由完整版生成脱敏版并推送
+├── DEPLOY.full.md    报告完整版（本机源文件，gitignore）
+├── .env.local        真实 IP / QQ 号 / token（gitignore，600）
+└── dsh_ecs           服务器私钥（gitignore，600）
+```
 
-- `.env`、`dsh_ecs`（私钥）、`memory/`、图片都在 `.gitignore` 里，不会进仓库
-- 仓库里的 `DEPLOY.md` 是脱敏版：IP、QQ 号、两个 token 都换成占位符；真实值只在服务器 `.env` 和本机完整版报告里
-- 服务器上改完代码，同步并提交：
+规矩：
+
+- 真实值只写在 `.env.local` 和服务器 `.env` 里，文档一律用占位符
+- 改文档只改 `DEPLOY.full.md`，然后跑 `./publish.sh "这次改了什么"`：它会脱敏成 `DEPLOY.md`、检查有没有残留、提交并推送
+- 改代码则先从服务器拉回来，再提交：
 
 ```bash
 cd /root/workspace/qqbot
-scp -i ../dsh_ecs ubuntu@<服务器IP>:/opt/qqbot/bot.py .
+scp -i dsh_ecs ubuntu@<服务器IP>:/opt/qqbot/bot.py .
 git commit -am "说明改了什么" && git push
 ```
+
+- `.gitignore` 挡着 `.env`、`.env.local`、`DEPLOY.full.md`、`dsh_ecs`、`memory/`、图片
 
 ---
 
@@ -203,7 +218,7 @@ git commit -am "说明改了什么" && git push
 ## 七、安全提醒
 
 - `/opt/qqbot/.env` 含 DeepSeek key（与 DSH 共用同一个 key），权限 600，别外发。
-- 工作区的 `dsh_ecs` 是服务器私钥，等同密码，别贴聊天、别提交仓库。
+- `qqbot/dsh_ecs` 是服务器私钥，等同密码，别贴聊天、别提交仓库（已在 `.gitignore` 里）。
 - WebUI token `<WebUI-Token>` 是临时口令，建议换掉；SSH 隧道用完就关。
 - `/opt/qqbot/watchdog.env` 含 Server酱 SendKey（微信推送用），权限 600，别外发；泄露后可去后台重置。
 - 这是第三方协议登录，封号风险由使用者承担，别拿主号冒险。
@@ -398,3 +413,11 @@ NapCat 掉线时会内部重启 Worker，但重启命令**不带 `-q` 快速登�
 - `DEPLOY.md` 脱敏：公网 IP、QQ 号、OneBot token、WebUI token 换成占位符；完整版留在本机工作区
 - 验证：远程 `main` 与本地一致，仓库内 `grep` 无敏感串残留
 - 注意：以后改服务器代码，先 `scp` 回 `/root/workspace/qqbot` 再提交；服务器上那份不会自动同步
+
+### 2026-11-23 08:25 · 本地文件归位
+
+- 根目录的 `QQ机器人-部署工作报告.md` 移入 `qqbot/DEPLOY.full.md`（完整版，已 gitignore）
+- `dsh_ecs` 私钥移入 `qqbot/`，根目录不再散落机器人相关文件
+- 根目录重复的 `watchdog.py` 删除（与仓库内版本 md5 一致）
+- 新增 `.env.local`（600，gitignore）存真实 IP / QQ 号 / token，代替文档里的明文
+- 新增 `publish.sh`：从 `DEPLOY.full.md` 脱敏生成 `DEPLOY.md`，检查残留后提交推送

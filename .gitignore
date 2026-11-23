@@ -11,3 +11,5 @@ __pycache__/
 *.jpg
 *.webp
 *.png
+DEPLOY.full.md
+.env.local

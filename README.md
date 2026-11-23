@@ -19,9 +19,11 @@
 - 看门狗靠 `qqbot-watchdog.timer` 每分钟触发
 - 详细步骤、踩过的坑、两次掉线复盘都写在 `DEPLOY.md`
 
-## 敏感信息
+## 本机工作副本
 
-真实 IP、QQ 号、token 都在服务器 `/opt/qqbot/.env` 与 `/opt/napcat/.quickpass`，**不随仓库走**。`DEPLOY.md` 里已脱敏成 `<服务器IP>` / `<QQ号>` / `<Token>` 这类占位。
+仓库里的 `DEPLOY.md` 是脱敏产物，源文件是 `DEPLOY.full.md`（不进仓库）。要改文档，先改源文件，再跑 `./publish.sh "说明"` 生成并推送。
+
+真实 IP / 账号 / token 放在 `.env.local`（600，不进仓库），服务器私钥 `dsh_ecs` 同样不进仓库。仓库里只有脱敏后的占位符。
 
 ## 已知风险
 
