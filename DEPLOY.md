@@ -34,8 +34,8 @@ DeepSeek API（deepseek-flash，支持图片输入 + 内置联网搜索）
 
 | 项 | 值 |
 | --- | --- |
-| 公网 IP | `43.161.228.26` |
-| 登录 | `ssh -i dsh_ecs ubuntu@43.161.228.26`（私钥文件在工作区，`chmod 600`） |
+| 公网 IP | `<服务器IP>` |
+| 登录 | `ssh -i dsh_ecs ubuntu@<服务器IP>`（私钥文件在工作区，`chmod 600`） |
 | 系统 | Ubuntu 24.04 LTS x86_64，2C / 2G / 40G，香港轻量 |
 | 已装 | Docker 29.10.0、Compose v5.8.0、python3-websockets |
 | swap | 2 GB `/swapfile`，已写入 fstab |
@@ -65,11 +65,11 @@ DeepSeek API（deepseek-flash，支持图片输入 + 内置联网搜索）
 | --- | --- |
 | 容器 | `napcat`，镜像 `mlikiowa/napcat-docker:v4.18.42` |
 | 镜像来源 | `github.com/XingYunStar/NapCatQQ` release，sha256 `85e3fd02...452df7c` |
-| 登录账号 | `3859512471`（账号昵称「春屿汐」；AI 人设叫「江晓屿」，两个名字别混） |
+| 登录账号 | `<QQ号>`（账号昵称「春屿汐」；AI 人设叫「江晓屿」，两个名字别混） |
 | 登录方式 | 密码登录（WebUI），已勾选下次免手机验证。**容器重启**时靠 `ACCOUNT` + `--env-file .quickpass` 快速登录；但 NapCat **掉线后内部重启 Worker** 不带这个参数，只能扫码（见「已知问题」和复盘） |
 | 数据 | `/opt/napcat/qq`（QQ 数据）、`/opt/napcat/config`（配置） |
-| OneBot | WebSocket `127.0.0.1:3001`，token `xiaoyu-ob11` |
-| WebUI | `127.0.0.1:6099`，token `xiaoyu-2026-tunnel` |
+| OneBot | WebSocket `127.0.0.1:3001`，token `<OneBot-Token>` |
+| WebUI | `127.0.0.1:6099`，token `<WebUI-Token>` |
 | 端口 | 全部只绑 `127.0.0.1`，公网不可达 |
 | 当前状态 | 2026-11-23 07:20 恢复登录，此后稳定在线；看门狗每分钟巡检 |
 
@@ -78,7 +78,7 @@ DeepSeek API（deepseek-flash，支持图片输入 + 内置联网搜索）
 ```bash
 docker run -d --name napcat \
   -e NAPCAT_GID=$(id -g) -e NAPCAT_UID=$(id -u) \
-  -e TZ=Asia/Shanghai -e ACCOUNT=3859512471 \
+  -e TZ=Asia/Shanghai -e ACCOUNT=<QQ号> \
   --env-file /opt/napcat/.quickpass \
   -p 127.0.0.1:6099:6099 -p 127.0.0.1:3000:3000 -p 127.0.0.1:3001:3001 \
   --restart=always \
@@ -148,7 +148,7 @@ sudo systemctl restart qqbot
 sudo docker logs --tail 50 napcat | grep -iE "登录|login|二维码"
 
 # 手机看 WebUI（临时）
-ssh -i dsh_ecs -N -L 127.0.0.1:6099:127.0.0.1:6099 ubuntu@43.161.228.26
+ssh -i dsh_ecs -N -L 127.0.0.1:6099:127.0.0.1:6099 ubuntu@<服务器IP>
 # 然后手机浏览器开 http://127.0.0.1:6099/webui
 
 # 看门狗（每分钟检查，掉线自动重启）
@@ -188,12 +188,12 @@ cat /opt/qqbot/alert.log
 
 - `/opt/qqbot/.env` 含 DeepSeek key（与 DSH 共用同一个 key），权限 600，别外发。
 - 工作区的 `dsh_ecs` 是服务器私钥，等同密码，别贴聊天、别提交仓库。
-- WebUI token `xiaoyu-2026-tunnel` 是临时口令，建议换掉；SSH 隧道用完就关。
+- WebUI token `<WebUI-Token>` 是临时口令，建议换掉；SSH 隧道用完就关。
 - `/opt/qqbot/watchdog.env` 含 Server酱 SendKey（微信推送用），权限 600，别外发；泄露后可去后台重置。
 - 这是第三方协议登录，封号风险由使用者承担，别拿主号冒险。
 - **即使用小号也会被风控**：2026-11-23 已实际发生。QQ 安全中心判定「设备存在外挂或其他软件影响 QQ 正常使用」，平台直接对设备下线并限制功能。小号只是损失小，并不免疫。
 - 被限制后必须本人完成人脸/短信验证才能解除，脚本和自动重登都代替不了。
-- 别在手机上再登录 `3859512471`，会把服务器顶下线。
+- 别在手机上再登录 `<QQ号>`，会把服务器顶下线。
 - 这份报告本身写着 IP、账号、两个 token，属于敏感文档，外发前先把这些删掉或打码。
 
 ---
@@ -232,7 +232,7 @@ cat /opt/qqbot/alert.log
 
 一轮消息的流程：
 
-1. 收到消息，按会话算出 key（`p3859512471` / `g123456789`）
+1. 收到消息，按会话算出 key（`p<QQ号>` / `g123456789`）
 2. `load_hist(key)` 从磁盘读回那 24 条
 3. 拼成 `[system: 人格 + 当前时间 + 联网提示] + 这 24 条 + [新消息]` 发给模型
 4. 拿到回复，把「新消息 + 回复」两条追加进历史
