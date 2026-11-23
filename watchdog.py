@@ -19,6 +19,7 @@
 
 由 systemd timer 每分钟触发一次。
 """
+import fcntl
 import json
 import os
 import random
@@ -100,11 +101,37 @@ def load_state():
         return {}
 
 
-def save_state(state):
-    # 只保留需要的键，免得文件里堆一堆旧字段
+STATE_LOCK = os.path.join(os.path.dirname(STATE_FILE), ".watchdog.state.lock")
+
+
+def save_state(state, merge=False):
+    """读盘 → 合并 → 原子写，全程持文件锁。
+
+    merge=True  ：只覆盖传入的键，盘上其余的键原样保留（给「单独记一件小事」用，比如告警冷却）
+    merge=False ：整份替换，但**冷却键（last_alert_*）永远以盘上为准**——
+                  这类键只由 send_alert() 自己维护，别人手里的旧快照不许把它冲回去。
+
+    为什么这里要特别小心（2026-11-23 13:39 事故）：
+    main() 开头会 load 一份 state 拿在手里，结尾再整份写回。send_alert() 如果也用这份旧快照
+    去写，冷却时间戳就会被「last_alert_kicked=0」覆盖掉，于是每分钟一条告警。
+    所以 send_alert() 必须用 merge=True 单独写，并且不碰调用方的 state。
+    """
     try:
-        with open(STATE_FILE, "w") as f:
-            json.dump(state, f)
+        with open(STATE_LOCK, "a+") as lk:
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            disk = load_state()
+            if merge:
+                disk.update(state)
+            else:
+                # 整份替换，但冷却键（last_alert_*）不能跟着旧快照一起被写回去：
+                # 调用方手里的快照可能是几分钟前读的，early 的 0 会把冷却冲掉。
+                keep = {k: v for k, v in disk.items() if k.startswith("last_alert")}
+                disk = state
+                disk.update(keep)
+            tmp = STATE_FILE + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(disk, f)
+            os.replace(tmp, STATE_FILE)
     except Exception as e:
         log(f"保存状态失败: {e!r}")
 
@@ -311,14 +338,15 @@ def probe(force=False):
 # ---------------------------------------------------------------- 告警
 
 def send_alert(text, kind="default"):
-    state = load_state()
+    # 冷却必须「先读最新状态 → 判定 → 立刻单独落盘」，不能碰 main() 手里那份旧 state：
+    # main() 最后会用自己那份覆盖写回，冷却时间戳就被冲掉了（13:39 那次一分钟一条告警就是这个）。
     now = time.time()
     key = f"last_alert_{kind}"
-    if now - state.get(key, 0) < ALERT_COOLDOWN:
+    disk = load_state()                      # 读盘上最新值，不看调用方手里的旧状态
+    if now - disk.get(key, 0) < ALERT_COOLDOWN:
         log(f"告警冷却中，跳过（{kind}）")
         return
-    state[key] = now
-    save_state(state)
+    save_state({key: now}, merge=True)       # 只写这一个键，盘上其余键原样保留
 
     line = f"{datetime.now():%Y-%m-%d %H:%M:%S} {text}"
     log("ALERT: " + text)
