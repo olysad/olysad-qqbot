@@ -282,7 +282,9 @@ def main():
             time.sleep(45)
             ok2, reason2 = check_napcat()
             if not ok2:
-                send_alert(f"NapCat 重建后仍异常：{reason2}，需要人工登录验证")
+                # reason 里可能已经带了「需要人工登录验证」，别重复拼
+                tip = "" if "人工" in reason2 else "，需要人工登录验证"
+                send_alert(f"NapCat 重建后仍异常：{reason2}{tip}")
                 return
             log("napcat 重建后已恢复")
         else:
