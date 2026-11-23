@@ -2,7 +2,7 @@
 
 > 目标：一个小号 QQ，由 AI 用人设自动回复私聊和群聊 @。
 > 实现与维护：**DeepSeek（AI）**，人设「江晓屿」；人负责需求、决策与验证。
-> **当前状态：✅ 在线（2026-11-23 08:05 核实）。** 已恢复登录、看门狗在跑、支持联网搜索与时间注入。
+> **当前状态：✅ 在线（2026-11-23 10:21 核实）。** 09:29 被风控下线、10:20 人工登录恢复；看门狗已改为「重建容器并带 ACCOUNT」，重启不再丢 `-q`。
 > 初版 2026-11-22 晚；11-23 早补充掉线复盘、08:05 加联网搜索、08:20 纳入 git、08:25 本地文件归位；09:05 补「费用风险与限额方案」；期间整合过全文、消除前后矛盾。
 
 ---
@@ -72,27 +72,36 @@ DeepSeek API（deepseek-flash，支持图片输入 + 内置联网搜索）
 | OneBot | WebSocket `127.0.0.1:3001`，token `<OneBot-Token>` |
 | WebUI | `127.0.0.1:6099`，token `<WebUI-Token>` |
 | 端口 | 全部只绑 `127.0.0.1`，公网不可达 |
-| 当前状态 | 2026-11-23 07:20 恢复登录，此后稳定在线；看门狗每分钟巡检 |
+| 当前状态 | 2026-11-23 10:20 人工登录恢复；10:21 bot 重连 OneBot，正常收发；看门狗每分钟巡检 |
 
-启动命令（容器重建时用；`--env-file` 里是快速登录密码，2026-11-23 加）：
+启动命令（容器重建时用）。**注意 `--entrypoint` 指向包装脚本，不要去掉**，否则重启后会丢 `ACCOUNT`（见第 12 节 09:58 那条）：
 
 ```bash
 docker run -d --name napcat \
-  -e NAPCAT_GID=$(id -g) -e NAPCAT_UID=$(id -u) \
-  -e TZ=Asia/Shanghai -e ACCOUNT=<QQ号> \
+  -e NAPCAT_GID=1001 -e NAPCAT_UID=1000 \
+  -e TZ=Asia/Shanghai -e ACCOUNT=$(sed -n 's/^ACCOUNT=//p' /opt/napcat/.account) \
   --env-file /opt/napcat/.quickpass \
-  -p 127.0.0.1:6099:6099 -p 127.0.0.1:3000:3000 -p 127.0.0.1:3001:3001 \
-  --restart=always \
   -v /opt/napcat/config:/app/napcat/config \
   -v /opt/napcat/qq:/app/.config/QQ \
+  -v /opt/napcat/.account:/opt/napcat/.account:ro \
+  -v /opt/napcat/run.sh:/opt/napcat/run.sh:ro \
+  --restart=always \
+  -p 127.0.0.1:6099:6099 -p 127.0.0.1:3000:3000 -p 127.0.0.1:3001:3001 \
+  --entrypoint /opt/napcat/run.sh \
   mlikiowa/napcat-docker:v4.18.42
 ```
 
-`/opt/napcat/.quickpass`（600）内容：
+现役容器由 `watchdog.py` 的 `restart_napcat()` 按同样的参数重建，手写这条只用于应急。
 
-```
-NAPCAT_QUICK_PASSWORD=<小号密码>
-```
+`/opt/napcat` 下三个配置文件：
+
+| 文件 | 权限 | 内容 |
+| --- | --- | --- |
+| `.account` | 600 | `ACCOUNT=<QQ号>`，自动登录账号的唯一来源，**不写死进代码** |
+| `.quickpass` | 600 | `NAPCAT_QUICK_PASSWORD=<小号密码>`，快速登录失败时的密码回退 |
+| `run.sh` | 755 | 容器入口包装，找账号 → 交给原 entrypoint；找不到就报错退出 |
+
+`run.sh` 找账号的顺序：`NAPCAT_ACCOUNT_CONF` → `docker inspect` 容器环境 → `.quickpass`。
 
 ### 业务层
 
@@ -122,6 +131,7 @@ NAPCAT_QUICK_PASSWORD=<小号密码>
 - 问天气、新闻、价格、日期这类实时问题时会自动联网搜索，由 DeepSeek 服务端完成，业务层不参与；不知道对方城市时会先答一个再反问
 - 每条请求的 system prompt 末尾都带当前时间，问「今天几号」不再瞎编
 - 同会话排队处理，不丢消息
+- 自动登录：容器启动时由 `run.sh` 注入 `ACCOUNT`，QQ 带 `-q` 启动；账号从 `.account` 读
 - 失败有兜底回复，30 秒冷却
 
 ---
@@ -556,4 +566,11 @@ NapCat 掉线时会内部重启 Worker，但重启命令**不带 `-q` 快速登�
 - **`NAPCAT_QUICK_PASSWORD` 回退登录报「账号或密码不正确」**：`09:58` 用密码回退时被拒，需要核对 `/opt/napcat/.quickpass` 里的密码是否已失效或被改
 - 密码回退失败后，NapCat 每 2 分钟报一次 `Login Error` 并发新二维码，目前只能靠人工扫码登录
 - Docker 守护进程会把 `docker run` 的调用方连接占住，从 ssh 里跑会卡到 `timeout`，watchdog 里已经用 `subprocess.run` + `start_new_session=True` 规避
+
+### 2026-11-23 10:20–10:21 · 人工登录恢复
+
+- 扫码登录这条路在**单设备**场景下走不通：QQ 明确提示这类二维码不支持从相册识别，必须有另一块屏幕；`txz.qq.com` 解码链接实测 302、页面白屏，也不可用
+- 最终由用户在 WebUI 上人工登录恢复，`10:20:31` OneBot 服务启动，`10:21:31` bot 重连成功（`ESTAB`），正常收发
+- 期间 bot 报的 `did not receive a valid HTTP response` 是登录前的旧连接，不是 token 问题；两边 token 已核对完全一致
+- 顺带确认：账号已能重启后自动带 `-q`，但**扫码二维码不能代替人工**，无第二块屏幕时只能靠密码回退或人工 WebUI 登录
 
