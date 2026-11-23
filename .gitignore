@@ -11,5 +11,6 @@ __pycache__/
 *.jpg
 *.webp
 *.png
-DEPLOY.full.md
+# 文档完整版（本机源文件，含真实值；脱敏版由 publish.sh 生成）
+*.full.md
 .env.local
