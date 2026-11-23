@@ -21,6 +21,16 @@ NAPCAT_RESTART_COOLDOWN = 600   # 同一故障 10 分钟内只重启一次
 QQBOT_RESTART_COOLDOWN = 300    # 5 分钟
 ALERT_COOLDOWN = 1800           # 30 分钟内不重复告警
 
+# 容器重建用。docker restart 不会重新读 --env-file，ACCOUNT 会丢，
+# 重启后 QQ 就没有 -q 参数、自动退化成扫码登录（2026-11-23 09:29 事故）。
+# 所以这里改成按下面这套参数删掉重建，保证每次启动都带着账号。
+NAPCAT_NAME = "napcat"
+NAPCAT_IMAGE = "mlikiowa/napcat-docker:v4.18.42"
+NAPCAT_RESTART_POLICY = "always"
+NAPCAT_PORTS = ["3000", "3001", "6099"]
+NAPCAT_UID = "1000"
+NAPCAT_GID = "1001"
+
 
 def log(msg):
     print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}", flush=True)
@@ -32,6 +42,75 @@ def sh(cmd, timeout=90):
         return (r.stdout or "") + (r.stderr or "")
     except Exception as e:
         return f"[watchdog] command error: {e!r}"
+
+
+def napcat_one(q, default=""):
+    """docker inspect 取单个字段，失败给默认值。"""
+    out = sh(f"docker inspect -f '{q}' {NAPCAT_NAME} 2>/dev/null").strip()
+    return out if out and not out.startswith("[watchdog]") else default
+
+
+def read_account():
+    """自动登录账号：配置文件优先，其次容器创建参数，最后 .quickpass。全部读不到返回空。"""
+    for path in ("/opt/napcat/.account", "/opt/napcat/.quickpass"):
+        try:
+            with open(path) as f:
+                for line in f:
+                    k, _, v = line.strip().partition("=")
+                    if k == "ACCOUNT" and v.isdigit():
+                        return v
+        except Exception:
+            pass
+    env = sh(f"docker inspect -f '{{{{range .Config.Env}}}}{{{{println .}}}}{{{{end}}}}' {NAPCAT_NAME} 2>/dev/null")
+    for line in env.splitlines():
+        k, _, v = line.strip().partition("=")
+        if k == "ACCOUNT" and v.isdigit():
+            return v
+    return ""
+
+
+def restart_napcat():
+    """按固定参数重建容器，保证 ACCOUNT 每次都进环境变量。返回 (ok, msg)。"""
+    account = read_account()
+    if not account:
+        return False, "找不到自动登录账号（/opt/napcat/.account 里没有 ACCOUNT=），未重启"
+
+    # 等原容器正在进行的重启策略收尾，否则 rm 会把容器变成 starting 卡住
+    for _ in range(15):
+        status = napcat_one("{{.State.Status}}", "missing")
+        if status in ("running", "exited", "created", "missing"):
+            break
+        time.sleep(2)
+
+    # --entrypoint 指向包装脚本：它在容器里负责把 ACCOUNT 交回 entrypoint，
+    # 这样即便这里以后被改回 docker restart，也不会再丢 -q。
+    args = ["docker", "run", "-d", "--name", NAPCAT_NAME,
+            "-e", f"NAPCAT_GID={NAPCAT_GID}", "-e", f"NAPCAT_UID={NAPCAT_UID}",
+            "-e", "TZ=Asia/Shanghai", "-e", f"ACCOUNT={account}",
+            "--env-file", "/opt/napcat/.quickpass",
+            "-v", "/opt/napcat/config:/app/napcat/config",
+            "-v", "/opt/napcat/qq:/app/.config/QQ",
+            "-v", "/opt/napcat/.account:/opt/napcat/.account:ro",
+            "-v", "/opt/napcat/run.sh:/opt/napcat/run.sh:ro"]
+    for p in NAPCAT_PORTS:
+        args += ["-p", f"127.0.0.1:{p}:{p}"]
+    if napcat_one("{{.HostConfig.RestartPolicy.Name}}") != NAPCAT_RESTART_POLICY:
+        args.append(f"--restart={NAPCAT_RESTART_POLICY}")
+    args += ["--entrypoint", "/opt/napcat/run.sh", NAPCAT_IMAGE]
+
+    # 用参数列表、不走 shell：不受登录 shell / 长命令 / 引号影响，
+    # docker run 起的 daemon 也不会把调用方的连接占住导致 ssh 卡死
+    sh(f"docker rm -f {NAPCAT_NAME}", timeout=120)
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=180,
+                           stdin=subprocess.DEVNULL, start_new_session=True)
+    except Exception as e:
+        return False, f"重建容器失败：{e!r}"
+    out = ((r.stdout or "") + (r.stderr or "")).strip()
+    if r.returncode != 0:
+        return False, f"重建容器失败（rc={r.returncode}）：{out[:200]}"
+    log(f"napcat 已按带 ACCOUNT={account} 的参数重建：{out[:12]}")
+    return True, out
 
 
 def load_state():
@@ -109,7 +188,17 @@ def send_alert(text):
 
 def check_napcat():
     """返回 (healthy, reason)"""
-    running = sh("docker inspect -f '{{.State.Running}}' napcat 2>/dev/null").strip()
+    if napcat_one("{{.Config.Entrypoint}}", "missing") == "missing":
+        return False, "napcat 容器不存在"
+    entrypoint = napcat_one("{{json .Config.Entrypoint}}")
+    if "/opt/napcat/run.sh" not in entrypoint:
+        # 老容器（entrypoint 直接是镜像默认的 bash）重启后会丢 ACCOUNT，
+        # 重建一次换成包装脚本，之后不管怎么重启都稳。
+        ok, msg = restart_napcat()
+        if not ok:
+            return False, f"容器入口不是 run.sh，且重建失败：{msg}"
+        time.sleep(5)
+    running = napcat_one("{{.State.Running}}")
     if running != "true":
         return False, "napcat 容器未运行"
     logs = sh("docker logs --since 3m napcat 2>&1")
@@ -138,31 +227,35 @@ def main():
     if not ok:
         log(f"NapCat 异常：{reason}")
         if now - state.get("last_napcat_restart", 0) > NAPCAT_RESTART_COOLDOWN:
-            log("重启 napcat 容器")
-            sh("docker restart napcat", timeout=180)
+            log("重建 napcat 容器（带 ACCOUNT，走 run.sh）")
+            ok_run, msg_run = restart_napcat()
+            if not ok_run:
+                send_alert(f"NapCat 需要重启但重建失败：{msg_run}")
+                return
             state["last_napcat_restart"] = now
             save_state(state)
             time.sleep(45)
             ok2, reason2 = check_napcat()
             if not ok2:
-                send_alert(f"NapCat 自动重启后仍异常：{reason2}，需要人工登录验证")
+                send_alert(f"NapCat 重建后仍异常：{reason2}，需要人工登录验证")
                 return
-            log("napcat 重启后恢复正常")
+            log("napcat 重建后已恢复")
         else:
-            log("重启冷却中，本次跳过")
+            log("重建冷却中，本次跳过")
 
-    ok, reason = check_qqbot()
-    if not ok:
-        log(f"qqbot 异常：{reason}")
-        if now - state.get("last_qqbot_restart", 0) > QQBOT_RESTART_COOLDOWN:
-            log("重启 qqbot 服务")
-            sh("systemctl restart qqbot")
-            state["last_qqbot_restart"] = now
-            save_state(state)
-            time.sleep(5)
-            ok2, reason2 = check_qqbot()
-            if not ok2:
-                send_alert(f"qqbot 自动重启后仍异常：{reason2}")
+    else:
+        ok, reason = check_qqbot()
+        if not ok:
+            log(f"qqbot 异常：{reason}")
+            if now - state.get("last_qqbot_restart", 0) > QQBOT_RESTART_COOLDOWN:
+                log("重启 qqbot 服务")
+                sh("systemctl restart qqbot")
+                state["last_qqbot_restart"] = now
+                save_state(state)
+                time.sleep(5)
+                ok2, reason2 = check_qqbot()
+                if not ok2:
+                    send_alert(f"qqbot 自动重启后仍异常：{reason2}")
 
     state["last_check"] = time.time()
     save_state(state)

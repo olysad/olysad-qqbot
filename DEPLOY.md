@@ -521,3 +521,39 @@ NapCat 掉线时会内部重启 Worker，但重启命令**不带 `-q` 快速登�
 - 新增第 8 节「费用风险与限额方案」，原来的八～十一顺延为九～十二；文中对章节的引用同步改了编号
 - 内容：现状（`bot.py` 里一处限额都没有，逐条列明）、钱花在哪、十分钟就能做的降耗、该加的四道闸、看账与熔断、待办勾选清单
 - 只改文档，没动 `bot.py`；代码什么时候改，等用户确认后再照着那节做
+
+### 2026-11-23 09:29 · 再次被风控下线，事故复盘
+
+- `09:29:10` NapCat 日志 `[KickedOffLine]`，`09:29:19` 内部重启 Worker，走二维码
+- `09:30:56` 看门狗推送告警
+- 容器没崩：`Restarts=0`，是看门狗执行的 `docker restart`；内存正常，无 OOM
+- 距上一次（`00:38`）不到 9 小时，触发频率明显变高
+
+### 2026-11-23 09:58–10:05 · 修「重启丢 -q 自动登录」问题
+
+**根因（查证，不是推测）**
+
+1. 镜像 entrypoint 第 242–243 行：`if [ -n "${ACCOUNT}" ]` 才执行 `gosu napcat /opt/QQ/qq --no-sandbox -q $ACCOUNT`。`-q` 不是写死在脚本里，而是**完全依赖环境变量 `ACCOUNT`**。
+2. `docker restart` 不会重新读 `--env-file`，所以只要容器重启过一次，`ACCOUNT` 就不在环境里，entrypoint 走 `else` 分支，连 `-q` 都没有。
+3. NapCat 内部「账号已离线，正在重启 Worker」时重拉 QQ 进程，**完全绕开 entrypoint**，只能靠 `NAPCAT_QUICK_ACCOUNT` 或 WebUI 自动登录配置兜（`napcat.mjs:87701`）。
+
+**改动**
+
+- 新增 `/opt/napcat/.account`（600，一行 `ACCOUNT=QQ号`），账号从配置文件读，**不写死在代码里**
+- 新增 `/opt/napcat/run.sh`（容器入口包装，挂载到 `/opt/napcat/run.sh`），按 `NAPCAT_ACCOUNT_CONF` → `docker inspect` → `.quickpass` 的顺序找账号，找不到就报错退出，**不再静默退化成二维码**
+- 容器改为 `--entrypoint /opt/napcat/run.sh` 启动
+- `watchdog.py` 的 `docker restart` 换成按固定参数重建容器（`restart_napcat()`），保证每次启动都带 `ACCOUNT`；命令用参数列表不走 shell；`main()` 改成 NapCat 正常时继续查 qqbot，NapCat 异常时跳过 qqbot 检查
+- 旧版备份：`/opt/qqbot/watchdog.py.bak-20261123-1000`
+
+**验证**
+
+- `read_account()` 返回 `<QQ号>`
+- 重建后容器内进程确认：`/opt/QQ/qq --no-sandbox -q <QQ号> [account] ...`，`-q` 已经带上
+- 手动跑 `watchdog.py` 一轮，`rc=0`，不再误报「入口不是 run.sh」
+
+**遗留问题**
+
+- **`NAPCAT_QUICK_PASSWORD` 回退登录报「账号或密码不正确」**：`09:58` 用密码回退时被拒，需要核对 `/opt/napcat/.quickpass` 里的密码是否已失效或被改
+- 密码回退失败后，NapCat 每 2 分钟报一次 `Login Error` 并发新二维码，目前只能靠人工扫码登录
+- Docker 守护进程会把 `docker run` 的调用方连接占住，从 ssh 里跑会卡到 `timeout`，watchdog 里已经用 `subprocess.run` + `start_new_session=True` 规避
+
