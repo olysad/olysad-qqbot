@@ -166,7 +166,7 @@ sudo systemctl restart qqbot
 sudo docker logs --tail 50 napcat | grep -iE "登录|login|二维码"
 
 # 手机看 WebUI：在本机（手机 proot）开隧道，隧道「建在手机这一端」，不是公网转发
-cd /root/workspace/qqbot
+cd /root/workspace/olysad/qqbot
 nohup ssh -i ../server/dsh_ecs -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
   -L 127.0.0.1:6099:127.0.0.1:6099 ubuntu@<服务器IP> >/tmp/tunnel.log 2>&1 &
 # 手机浏览器开 http://127.0.0.1:6099/webui/ ，token 见 .env.local 的 WEBUI_TOKEN
@@ -195,7 +195,7 @@ print(m.diagnose()); print(m.probe(force=True))"
 
 ### 代码版本管理
 
-2026-11-23 起，`/root/workspace/qqbot` 是机器人唯一的本地目录，也是 git 仓库。远程为 GitHub 私有仓库 `git@github.com:olysad/olysad-qqbot.git`（分支 `main`，已归档只读）。**2026-11-25 起 `archive/` 已删除**（两个 tar.gz、docker inspect 快照、restore.sh），不再保留复活材料。
+2026-11-23 起，`/root/workspace/olysad/qqbot` 是机器人唯一的本地目录，也是 git 仓库。远程为 GitHub 私有仓库 `git@github.com:olysad/olysad-qqbot.git`（分支 `main`，已归档只读）。**2026-11-25 起 `archive/` 已删除**（两个 tar.gz、docker inspect 快照、restore.sh），不再保留复活材料。
 
 ```text
 qqbot/
@@ -219,7 +219,7 @@ qqbot/
 - 改代码则先从服务器拉回来，再提交：
 
 ```bash
-cd /root/workspace/qqbot
+cd /root/workspace/olysad/qqbot
 scp -i ../server/dsh_ecs ubuntu@<服务器IP>:/opt/qqbot/bot.py .
 git commit -am "说明改了什么" && git push
 ```

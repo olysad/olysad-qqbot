@@ -67,12 +67,12 @@
 
 ### 2026-11-23 08:20 · 纳入 GitHub 版本管理
 
-- 本机 `/root/workspace/qqbot` 建为 git 仓库，首次提交 `bot.py` / `watchdog.py` / `persona.txt` / `DEPLOY.md`
+- 本机 `/root/workspace/olysad/qqbot` 建为 git 仓库，首次提交 `bot.py` / `watchdog.py` / `persona.txt` / `DEPLOY.md`
 - 远程：`git@github.com:olysad/olysad-qqbot.git`（私有），推送 `main`
 - 补 `README.md`、`.env.example`；`.gitignore` 排除 `.env`、`dsh_ecs`、`memory/`、图片
 - `DEPLOY.md` 脱敏：公网 IP、QQ 号、OneBot token、WebUI token 换成占位符；完整版留在本机工作区
 - 验证：远程 `main` 与本地一致，仓库内 `grep` 无敏感串残留
-- 注意：以后改服务器代码，先 `scp` 回 `/root/workspace/qqbot` 再提交；服务器上那份不会自动同步
+- 注意：以后改服务器代码，先 `scp` 回 `/root/workspace/olysad/qqbot` 再提交；服务器上那份不会自动同步
 
 ### 2026-11-23 08:25 · 本地文件归位
 
@@ -244,7 +244,7 @@ v=$(read-account-conf ...)
 - 正确做法就是文档里那条：**在本机（手机 proot 环境）开 SSH 隧道**，手机浏览器访问 `127.0.0.1:6099`：
 
 ```bash
-cd /root/workspace/qqbot
+cd /root/workspace/olysad/qqbot
 nohup ssh -i ./dsh_ecs -N -o ExitOnForwardFailure=yes \
   -o ServerAliveInterval=30 -L 127.0.0.1:6099:127.0.0.1:6099 \
   ubuntu@<服务器IP> >/tmp/tunnel.log 2>&1 &

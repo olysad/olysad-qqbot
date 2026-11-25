@@ -10,7 +10,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 路径 | `/root/workspace/qqbot` |
+| 路径 | `/root/workspace/olysad/qqbot` |
 | 分支 | `main`，跟踪 `origin/main` |
 | HEAD | `ffb3d13` 删除 archive，放弃复活；文档同步为「已彻底删除」 |
 | 领先远程 | 1 个提交（`37fd831..ffb3d13`） |
@@ -55,7 +55,7 @@ ERROR: This repository was archived so it is read-only.
 ## 日常操作
 
 ```bash
-cd /root/workspace/qqbot
+cd /root/workspace/olysad/qqbot
 
 git status                      # 看暂存区
 git diff --cached               # 看这次要提交什么
