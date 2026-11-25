@@ -250,6 +250,7 @@ nohup ssh -i ./dsh_ecs -N -o ExitOnForwardFailure=yes \
   ubuntu@<服务器IP> >/tmp/tunnel.log 2>&1 &
 ```
 
+- 注（2026-11-25）：私钥已迁到 `../server/dsh_ecs`，上面命令里的 `./dsh_ecs` 已失效；现在直接用 `/root/workspace/server/connect.sh`。
 - WebUI token：`<WebUI-Token>`（`.env.local` / `/opt/napcat/config/webui.json`）。
 - WebUI 的密码登录页点「登录」后若弹「密码回退需要验证码，请在 WebUi 中继续完成验证」，点「确定」会进到 NapCat 管理界面，再在「快速登录 / 密码登录 / 扫码登录」里按需切换。
 
