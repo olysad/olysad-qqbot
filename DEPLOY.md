@@ -59,7 +59,7 @@ DeepSeek API（deepseek-flash，支持图片输入 + 内置联网搜索）
 | 项 | 值 |
 | --- | --- |
 | 公网 IP | `<服务器IP>` |
-| 登录 | `ssh -i /root/workspace/qqbot/dsh_ecs ubuntu@<服务器IP>`（私钥在 `qqbot/` 下，`chmod 600`，已 gitignore） |
+| 登录 | `/root/workspace/server/connect.sh`（**2026-11-25 迁出**：私钥与 IP 都在 `server/`，不再放在 qqbot 下） |
 | 系统 | Ubuntu 24.04 LTS x86_64，2C / 2G / 40G，香港轻量 |
 | 已装 | Docker 29.10.0、Compose v5.8.0、python3-websockets |
 | swap | 2 GB `/swapfile`，已写入 fstab |
@@ -167,7 +167,7 @@ sudo docker logs --tail 50 napcat | grep -iE "登录|login|二维码"
 
 # 手机看 WebUI：在本机（手机 proot）开隧道，隧道「建在手机这一端」，不是公网转发
 cd /root/workspace/qqbot
-nohup ssh -i ./dsh_ecs -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
+nohup ssh -i ../server/dsh_ecs -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
   -L 127.0.0.1:6099:127.0.0.1:6099 ubuntu@<服务器IP> >/tmp/tunnel.log 2>&1 &
 # 手机浏览器开 http://127.0.0.1:6099/webui/ ，token 见 .env.local 的 WEBUI_TOKEN
 # 用完：pkill -f "6099:127.0.0.1:6099"
@@ -209,8 +209,7 @@ qqbot/
 ├── HISTORY.md        更新记录 / 时间线（进仓库）
 ├── COST.md           费用风险与限额方案（进仓库）
 ├── INCIDENTS.md      事故复盘（进仓库）
-├── .env.local        真实 IP / QQ 号 / token（gitignore，600）
-└── dsh_ecs           服务器私钥（gitignore，600）
+└── .env.local        真实 IP / QQ 号 / token（gitignore，600）
 ```
 
 规矩：
@@ -221,11 +220,11 @@ qqbot/
 
 ```bash
 cd /root/workspace/qqbot
-scp -i dsh_ecs ubuntu@<服务器IP>:/opt/qqbot/bot.py .
+scp -i ../server/dsh_ecs ubuntu@<服务器IP>:/opt/qqbot/bot.py .
 git commit -am "说明改了什么" && git push
 ```
 
-- `.gitignore` 挡着 `.env`、`.env.local`、`DEPLOY.full.md`、`dsh_ecs`、`memory/`、图片
+- `.gitignore` 挡着 `.env`、`.env.local`、`DEPLOY.full.md`、`memory/`、图片
 
 ---
 
@@ -276,7 +275,7 @@ git commit -am "说明改了什么" && git push
 ## 六、安全提醒
 
 - `/opt/qqbot/.env` 含 DeepSeek key（与 DSH 共用同一个 key），权限 600，别外发。
-- `qqbot/dsh_ecs` 是服务器私钥，等同密码，别贴聊天、别提交仓库（已在 `.gitignore` 里）。
+- 服务器私钥已迁到 `server/dsh_ecs`（等同密码，别贴聊天、别提交仓库）。qqbot 下不再保留副本。
 - WebUI token `<WebUI-Token>` 是临时口令，建议换掉；SSH 隧道用完就关（11-23 登录用的就是这条隧道，用完已关闭）。
 - `/opt/qqbot/watchdog.env` 含 Server酱 SendKey（微信推送用），权限 600，别外发；泄露后可去后台重置。
 - 这是第三方协议登录，封号风险由使用者承担，别拿主号冒险。
