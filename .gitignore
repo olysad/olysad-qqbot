@@ -14,3 +14,5 @@ __pycache__/
 # 文档完整版（本机源文件，含真实值；脱敏版由 publish.sh 生成）
 *.full.md
 .env.local
+# 归档（含 QQ 登录态与真实密钥，绝不上传）
+/archive/

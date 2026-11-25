@@ -3,7 +3,7 @@
 > 目标：一个小号 QQ，由 AI 用人设自动回复私聊和群聊 @。
 > 实现与维护：**DeepSeek（AI）**，人设「江晓屿」；人负责需求、决策与验证。
 >
-> **当前状态：⏸️ 已停用归档**（2026-11-23 14:30，用户决定停掉，服务器改作他用；代码打标签 `v1-final`，数据保留可复活）。
+> **当前状态：⏹️ 已停用并彻底删除**（2026-11-23 14:30 停用归档；**2026-11-25 删除 `archive/` 下的 NapCat 数据备份，不再保留复活能力**。代码仍在 git 里，标签 `v1-final`）。
 > **先说结论：这条路线迟早还会掉线，每次掉线都要人工登录一次，绕不过去。** 原因见 [INCIDENTS.md](INCIDENTS.md)。
 
 ## 速查
@@ -195,7 +195,7 @@ print(m.diagnose()); print(m.probe(force=True))"
 
 ### 代码版本管理
 
-2026-11-23 起，`/root/workspace/qqbot` 是机器人唯一的本地目录，也是 git 仓库；远程为 GitHub 私有仓库 `git@github.com:olysad/olysad-qqbot.git`（分支 `main`）。根目录不再散落机器人相关文件。
+2026-11-23 起，`/root/workspace/qqbot` 是机器人唯一的本地目录，也是 git 仓库。远程为 GitHub 私有仓库 `git@github.com:olysad/olysad-qqbot.git`（分支 `main`，已归档只读）。**2026-11-25 起 `archive/` 已删除**（两个 tar.gz、docker inspect 快照、restore.sh），不再保留复活材料。
 
 ```text
 qqbot/

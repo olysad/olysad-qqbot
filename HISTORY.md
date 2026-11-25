@@ -353,3 +353,18 @@ sudo cp /opt/qqbot/watchdog.py.bak-20261123-1305 /opt/qqbot/watchdog.py
 - 本地代码与文档已在 `79e1505` 提交，打标签 **`v1-final`** 并推送。
 - 服务器侧：停用 `qqbot`、`qqbot-watchdog.timer`、`napcat` 容器，并设为开机不自启；数据目录 `/opt/napcat`、`/opt/qqbot` 保留（不删），需要时能原样拉起来。
 - 复活的步骤见 DEPLOY「日常维护」；如果要彻底清掉，删 `/opt/napcat`、`/opt/qqbot` 和 Docker 里的 `napcat` 容器即可。
+
+### 2026-11-24 14:00 · 归档并进仓库，撤销两个文件夹
+
+- 原来的 `qqbot-archive/` 独立目录整个移进 `qqbot/archive/`，仓库外不再有第二个项目目录。
+- `.gitignore` 加 `/archive/`：两个 tar.gz（含 QQ 登录态和 `.env` 真实密钥）仍然一个字节都不上传，远程仓库保持归档状态。
+- 新增 `archive/restore.sh`：本机没 docker，只把归档铺回 `/opt/qqbot`、`/opt/napcat` 并自检；已存在的文件默认不覆盖。
+- 回滚：把 `archive/` 移回 `../qqbot-archive/`、从 `.gitignore` 删掉那行即可。
+
+### 2026-11-25 · 删除 archive，放弃复活
+
+- 用户决定：这台服务器改做 B 站虚拟主播（`../olysad-bilibili`），QQBot 不再复活。
+- 删除 `qqbot/archive/` 整个目录：`napcat-data.tar.gz`（180M，含 QQ 登录态）、`napcat-inspect.json`、`qqbot-code.tar.gz`、`restore.sh`、`README.md`。
+- 项目体积 181M → 1.4M。代码本身仍在 git（标签 `v1-final`）与工作区 `bot.py` / `watchdog.py` 里，只是**没有登录态数据了**。
+- 文档同步：`DEPLOY.md` / `DEPLOY.full.md` 的状态改为「已停用并彻底删除」，目录树去掉 `archive/` 一行。
+- 不可回滚：`napcat-data.tar.gz` 是复活唯一的登录态来源，删掉即作废。
