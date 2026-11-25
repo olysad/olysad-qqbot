@@ -4,7 +4,7 @@
 
 ## 一句话
 
-本地 HEAD 在 `ffb3d13`，**比远程领先 1 个提交**；工作区干净，暂存区空。远程仓库已归档、只读，**推不上去**，这个提交只在本机。想推得先去 GitHub 取消归档。
+本地与远程**已同步**，工作区干净。远程仓库已于 2026-11-25 解封（取消归档），恢复正常推送。
 
 ## 本地
 
@@ -13,7 +13,7 @@
 | 路径 | `/root/workspace/olysad/qqbot` |
 | 分支 | `main`，跟踪 `origin/main` |
 | HEAD | `ffb3d13` 删除 archive，放弃复活；文档同步为「已彻底删除」 |
-| 领先远程 | 1 个提交（`37fd831..ffb3d13`） |
+| 与远程 | 一致（`git push` 正常） |
 | 标签 | `v1-final`（annotated 标签对象 `fbc3a66`，指向提交 `79e1505`） |
 
 ## 远程
@@ -22,17 +22,11 @@
 | --- | --- |
 | 地址 | `git@github.com:olysad/olysad-qqbot.git`（私有） |
 | `origin/main` | `37fd831802e4bf6f22041190c86b03494f66c0ea` |
-| 状态 | **已归档（Archived），只读** |
+| 状态 | **正常，可推送**（2026-11-25 由用户解封） |
 
-`git push` 会被 GitHub 直接拒掉：
+2026-11-24 曾因仓库归档被拒（`This repository was archived so it is read-only`），2026-11-25 用户解封后恢复正常。
 
-```text
-ERROR: This repository was archived so it is read-only.
-```
-
-想恢复推送：GitHub 仓库页 Settings → 最下方 Danger Zone → **Unarchive this repository**，然后回来重跑 `git push`。
-
-## 这个还没推上去的提交改了什么
+## 近期提交改了什么
 
 | 文件 | 改动 |
 | --- | --- |
